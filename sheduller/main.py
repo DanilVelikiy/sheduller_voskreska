@@ -5,7 +5,6 @@ import os
 try:
     from .models.teacher import Teacher
     from .models.constraints import ScheduleConstraints
-    from .data.excel_reader import ExcelDataReader
     from .data.excel_writer import ExcelDataWriter
     from .core.scheduler import ScheduleGenerator
     from .core.constraint_checker import ConstraintChecker
@@ -16,7 +15,6 @@ except ImportError:
     # Fallback for direct execution
     from sheduller.models.teacher import Teacher
     from sheduller.models.constraints import ScheduleConstraints
-    from sheduller.data.excel_reader import ExcelDataReader
     from sheduller.data.excel_writer import ExcelDataWriter
     from sheduller.core.scheduler import ScheduleGenerator
     from sheduller.core.constraint_checker import ConstraintChecker
@@ -24,22 +22,47 @@ except ImportError:
     from sheduller.presentation.cli import CommandLineInterface
     from sheduller.config.config import Config
 
-def main():
-    """Main application entry point."""
-    # Parse command-line arguments
-    CommandLineInterface.print_welcome_message()
-    filename, start_date, end_date = CommandLineInterface.parse_arguments()
+def build_teachers_and_constraints_from_config():
+    """
+    Build teachers list and constraints from Config.
     
-    # Read teachers and constraints from Excel file
-    teachers, constraints = ExcelDataReader.read_teachers_and_constraints(filename)
+    Returns:
+        Tuple of (teachers_list, constraints)
+    """
+    teachers = []
+    constraints = ScheduleConstraints()
     
-    if not teachers:
-        print("Не удалось прочитать список учителей")
-        return
+    for entry in Config.TEACHERS:
+        teacher_kwargs = {
+            "name": entry["name"],
+            "unavailable_dates": entry.get("unavailable_dates", []),
+        }
+        if "roles" in entry:
+            teacher_kwargs["allowed_roles"] = entry["roles"]
+        teacher = Teacher(**teacher_kwargs)
+        teachers.append(teacher)
+        constraints.unavailable_dates[teacher.name] = teacher.unavailable_dates
     
     # Add special date constraints from configuration
     for special_date, special_config in Config.SPECIAL_DATES.items():
         constraints.special_dates[special_date] = special_config
+    
+    return teachers, constraints
+
+def main():
+    """Main application entry point."""
+    # Parse command-line arguments
+    CommandLineInterface.print_welcome_message()
+    output_filename, start_date, end_date = CommandLineInterface.parse_arguments()
+    
+    # Build teachers and constraints from config
+    teachers, constraints = build_teachers_and_constraints_from_config()
+    
+    if not teachers:
+        print("Не удалось прочитать список учителей из конфига")
+        return
+    
+    print(f"Загружено {len(teachers)} учителей из конфигурации")
     
     # Generate schedule dates (Sundays between start_date and end_date)
     dates = ScheduleGenerator.generate_schedule_dates(start_date, end_date)
@@ -60,8 +83,8 @@ def main():
     # Print summary
     ScheduleFormatter.print_schedule_summary(teachers, schedule, dates)
     
-    # Write schedule to Excel file
-    ExcelDataWriter.write_schedule_to_excel(filename, teachers, schedule, dates)
+    # Write schedule to the output Excel file
+    ExcelDataWriter.write_schedule_to_excel(output_filename, teachers, schedule, dates)
     
     print("Расписание успешно создано и записано в файл")
 

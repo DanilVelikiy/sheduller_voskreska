@@ -2,6 +2,7 @@ from typing import List
 from ..models.teacher import Teacher
 from ..models.schedule import Schedule
 from ..models.constraints import ScheduleConstraints
+from ..config.config import Config
 
 class ConstraintChecker:
     """Validates teacher availability for specific dates."""
@@ -31,10 +32,13 @@ class ConstraintChecker:
         for date_obj, special_constraint in constraints.special_dates.items():
             required_teacher = special_constraint.get('required_teacher')
             if required_teacher:
-                # Check if required teacher is assigned on this date
-                teachers_for_date = schedule.get_teachers_for_date(date_obj)
-                if required_teacher not in teachers_for_date:
-                    print(f"Обязательный учитель {required_teacher} не назначен на дату {date_obj}")
+                # The required teacher must hold the "учитель" role on this date
+                role = schedule.get_role(required_teacher, date_obj)
+                if role != Config.TEACHER_ROLE:
+                    print(
+                        f"Обязательный учитель {required_teacher} должен быть «учителем» "
+                        f"на дату {date_obj}, но назначен как «{role or 'не назначен'}»"
+                    )
                     return False
         
         return True
@@ -65,9 +69,12 @@ class ConstraintChecker:
         for date_obj, special_constraint in constraints.special_dates.items():
             required_teacher = special_constraint.get('required_teacher')
             if required_teacher:
-                # Check if required teacher is assigned on this date
-                teachers_for_date = schedule.get_teachers_for_date(date_obj)
-                if required_teacher not in teachers_for_date:
-                    errors.append(f"Обязательный учитель {required_teacher} не назначен на дату {date_obj}")
+                # The required teacher must hold the "учитель" role on this date
+                role = schedule.get_role(required_teacher, date_obj)
+                if role != Config.TEACHER_ROLE:
+                    errors.append(
+                        f"Обязательный учитель {required_teacher} должен быть «учителем» "
+                        f"на дату {date_obj}, но назначен как «{role or 'не назначен'}»"
+                    )
         
         return errors
